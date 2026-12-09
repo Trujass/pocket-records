@@ -1,0 +1,4 @@
+{
+  "clientId": "COLE_SEU_CLIENT_ID_AQUI",
+  "redirectUri": "http://127.0.0.1:8888/callback"
+}
