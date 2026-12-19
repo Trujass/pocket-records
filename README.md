@@ -128,30 +128,6 @@ pocket-records/
 └── package.json
 ```
 
-## Rodando no Raspberry Pi
-
-Em andamento. O caminho até agora:
-
-1. Grave o **Raspberry Pi OS Lite (64 bits)** no microSD com o Raspberry Pi Imager, já configurando
-   Wi-Fi e SSH.
-2. Instale as dependências: `sudo apt install -y nodejs npm git`
-3. Instale o Raspotify e dê um nome ao aparelho:
-
-   ```bash
-   curl -sL https://dtcooper.github.io/raspotify/install.sh | sh
-   sudo nano /etc/raspotify/conf   # LIBRESPOT_NAME="Pocket Records"
-   sudo systemctl restart raspotify
-   ```
-
-   Depois, selecione "Pocket Records" uma vez no app do Spotify, para ele passar a aparecer na API.
-
-4. Clone o repositório, rode `npm install` e copie do seu PC os arquivos que não vão para o Git:
-   `config.json`, `tokens.json` e `cartoes.json`.
-5. Rode `npm start` **no console do próprio Pi**.
-
-> Por SSH o leitor não funciona: ele é um teclado ligado ao Pi, então os números vão para a tela
-> local, não para a sua sessão remota. A leitura direta do dispositivo (que dispensa tela e SSH) está
-> no roadmap.
 
 ## Arquivos que ficam só na sua máquina
 
@@ -192,8 +168,3 @@ e rode `npm run auth` de novo.
 - Inspirado no guia [RFID Player](https://somaisumdisco.affwork.dev/guias/rfid-player) do Só Mais Um
   Disco. O código deste repositório foi escrito do zero.
 - Usa o [Raspotify](https://github.com/dtcooper/raspotify), um projeto de terceiros.
-- Projeto independente, sem relação com o Spotify. "Spotify" é marca registrada dos seus donos.
-
-## Licença
-
-MIT. Veja o arquivo `LICENSE`.
