@@ -65,3 +65,18 @@ export function getContextType(
   const match = uri.match(/^spotify:(album|playlist|artist):/);
   return (match?.[1] as "album" | "playlist" | "artist") ?? "unknown";
 }
+
+export async function playWithShuffle(
+  accessToken: string,
+  deviceId: string,
+  contextUri: string,
+  shuffle: boolean,
+): Promise<void> {
+  await setShuffle(accessToken, deviceId, shuffle);
+  await play(accessToken, deviceId, contextUri);
+
+  if (shuffle) {
+    await new Promise((resolve) => setTimeout(resolve, 800));
+    await setShuffle(accessToken, deviceId, true);
+  }
+}

@@ -2,9 +2,8 @@ import { createInterface } from "node:readline";
 import { readFileSync } from "node:fs";
 import {
   getDevices,
-  play,
-  setShuffle,
   getContextType,
+  playWithShuffle,
 } from "./spotifyClient.js";
 import { getValidAccessToken } from "./tokenStore.js";
 
@@ -54,8 +53,7 @@ async function tocarCartao(id: string, deviceId: string): Promise<void> {
     // já estiver rodando há mais de 1h, ele renova sozinho aqui.
     const accessToken = await getValidAccessToken();
     const shuffle = getContextType(albumUri) === "playlist";
-    await setShuffle(accessToken, deviceId, shuffle);
-    await play(accessToken, deviceId, albumUri);
+    await playWithShuffle(accessToken, deviceId, albumUri, shuffle);
     console.log(`Tocando: ${albumUri}`);
   } catch (err) {
     console.error(err);
