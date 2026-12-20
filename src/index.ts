@@ -6,55 +6,97 @@ import {
   playWithShuffle,
 } from "./spotifyClient.js";
 import { getValidAccessToken } from "./tokenStore.js";
+import { startReader } from "./reader.js";
 
-// cartoes.json: { "id-do-cartao": "spotify:album:xxxxxxxxxxxxxxxxxxxxxx" }
-const cartoes: Record<string, string> = JSON.parse(
-  readFileSync(new URL("../cartoes.json", import.meta.url), "utf-8"),
-);
+// Nome do aparelho no Spotify (o mesmo dado ao Soloist em --device-name).
+const NOME_DO_APARELHO = process.env.POCKET_DEVICE_NAME ?? "Pocket Records";
 
-async function main() {
-  const accessToken = await getValidAccessToken();
-  const devices = await getDevices(accessToken);
-  const device = devices.find((d) => d.is_active) ?? devices[0];
+// Alguns leitores repetem o ID enquanto o cartão fica encostado. Dentro
+// desse tempo, o mesmo cartão é ignorado para não reiniciar o álbum.
+const INTERVALO_DO_MESMO_CARTAO_MS = 5000;
 
-  if (!device) {
+const CAMINHO_DOS_CARTOES = new URL("../cartoes.json", import.meta.url);
+
+/** Lê o cartoes.json a cada cartão, então dá para editar sem reiniciar. */
+function carregarCartoes(): Record<string, string> {
+  try {
+    return JSON.parse(readFileSync(CAMINHO_DOS_CARTOES, "utf-8"));
+  } catch (erro) {
     console.error(
-      "Nenhum dispositivo Spotify ativo. Abra o Spotify em algum aparelho e toque algo antes.",
+      "Não consegui ler o cartoes.json:",
+      erro instanceof Error ? erro.message : erro,
     );
-    process.exit(1);
+    return {};
   }
-
-  console.log(`Player pronto. Vai tocar em: ${device.name}`);
-
-  const rl = createInterface({ input: process.stdin });
-
-  rl.on("line", async (linha) => {
-    const id = linha.trim();
-    await tocarCartao(id, device.id);
-  });
 }
 
-async function tocarCartao(id: string, deviceId: string): Promise<void> {
-  const albumUri = cartoes[id];
+let ultimoCartao = { id: "", quando: 0 };
+let fila: Promise<void> = Promise.resolve();
 
-  if (!albumUri) {
-    console.log(`Cartão "${id}" não está em cartoes.json.`);
+/** Recebe cada cartão lido e garante que eles sejam tratados um de cada vez. */
+function aoLerCartao(id: string): void {
+  const agora = Date.now();
+  const mesmoCartaoAindaNoLeitor =
+    id === ultimoCartao.id &&
+    agora - ultimoCartao.quando < INTERVALO_DO_MESMO_CARTAO_MS;
+
+  ultimoCartao = { id, quando: agora };
+  if (mesmoCartaoAindaNoLeitor) return;
+
+  fila = fila.then(() => tocarCartao(id));
+}
+
+async function tocarCartao(id: string): Promise<void> {
+  const contexto = carregarCartoes()[id];
+
+  if (!contexto) {
+    console.log(
+      `Cartão ${id} não está no cartoes.json. Para cadastrar, adicione: "${id}": "spotify:album:..."`,
+    );
     return;
   }
 
   try {
-    // Pede um token válido de novo a cada cartão lido — se o programa
-    // já estiver rodando há mais de 1h, ele renova sozinho aqui.
     const accessToken = await getValidAccessToken();
-    const shuffle = getContextType(albumUri) === "playlist";
-    await playWithShuffle(accessToken, deviceId, albumUri, shuffle);
-    console.log(`Tocando: ${albumUri}`);
-  } catch (err) {
-    console.error(err);
+    const aparelhos = await getDevices(accessToken);
+    const aparelho = aparelhos.find(
+      (d) => d.name.toLowerCase() === NOME_DO_APARELHO.toLowerCase(),
+    );
+
+    if (!aparelho) {
+      const vistos = aparelhos.map((d) => d.name).join(", ") || "nenhum";
+      console.error(
+        `Aparelho "${NOME_DO_APARELHO}" não encontrado (o Soloist está rodando?). Aparelhos vistos: ${vistos}`,
+      );
+      return;
+    }
+
+    console.log(`Cartão ${id} → ${contexto}`);
+    const embaralhar = getContextType(contexto) === "playlist";
+    await playWithShuffle(accessToken, aparelho.id, contexto, embaralhar);
+  } catch (erro) {
+    console.error(
+      "Erro ao tocar:",
+      erro instanceof Error ? erro.message : erro,
+    );
   }
 }
 
-main().catch((err) => {
-  console.error(err);
-  process.exit(1);
-});
+function main(): void {
+  const modoTeclado =
+    process.argv.includes("--stdin") || process.platform !== "linux";
+
+  if (modoTeclado) {
+    console.log("Modo teclado: digite o ID do cartão e aperte Enter.");
+    createInterface({ input: process.stdin }).on("line", (linha) => {
+      const id = linha.trim();
+      if (id) aoLerCartao(id);
+    });
+  } else {
+    startReader(aoLerCartao);
+  }
+
+  console.log(`Pocket Records pronto. Vai tocar em: "${NOME_DO_APARELHO}"`);
+}
+
+main();
