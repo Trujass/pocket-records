@@ -6,7 +6,8 @@
   "scripts": {
     "auth": "tsx src/auth.ts",
     "play": "tsx src/play.ts",
-    "start": "tsx src/index.ts"
+    "start": "tsx src/index.ts",
+    "cadastrar": "tsx src/cadastrar.ts"
   },
   "devDependencies": {
     "tsx": "^4.19.0",
