@@ -1,0 +1,12 @@
+[Unit]
+Description=Pocket Records
+After=soloist.service
+
+[Service]
+WorkingDirectory=%h/pocket-records
+ExecStart=/usr/bin/npm start
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=default.target

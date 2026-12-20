@@ -3,51 +3,38 @@
 > Seu disco, na palma da mão.
 
 Um toca-discos de cartões: você encosta um cartão RFID no leitor e o álbum (ou playlist) do Spotify
-associado a ele começa a tocar. Sem tela, sem celular, sem procurar nada.
+ligado a ele começa a tocar. Sem tela, sem celular, sem procurar nada.
 
-Projeto pessoal, feito em TypeScript, pensado para rodar num Raspberry Pi dentro de uma caixinha.
-Foi inspirado no guia [RFID Player](https://somaisumdisco.affwork.dev/guias/rfid-player), do Só Mais Um Disco.
+Projeto pessoal em TypeScript, feito para rodar num Raspberry Pi. Inspirado no guia
+[RFID Player](https://somaisumdisco.affwork.dev/guias/rfid-player), do Só Mais Um Disco.
 
-> **Status:** em desenvolvimento. O software já faz o fluxo completo (login, renovação de token,
-> tocar álbum/playlist e mapear cartões). A leitura direta do leitor RFID no Raspberry Pi, o serviço
-> automático e a caixa física ainda estão em andamento. Veja o [roadmap](#roadmap).
+> **Status:** a versão 1.0 funciona no Raspberry Pi, com início automático. A caixa física ainda está
+> em andamento.
 
 ## Como funciona
 
 ```mermaid
 flowchart LR
-    A["Cartão RFID"] --> B["Leitor USB<br/>(age como teclado)"]
-    B -->|"digita o ID"| C["Pocket Records<br/>Node + TypeScript"]
+    A["Cartão RFID"] --> B["Leitor USB"]
+    B -->|"ID do cartão"| C["Pocket Records"]
     C -->|"ID → álbum"| D[("cartoes.json")]
     C -->|"Web API"| E["Spotify"]
-    E -->|"Spotify Connect"| F["Raspotify<br/>no Raspberry Pi"]
+    E -->|"Spotify Connect"| F["Soloist<br/>(no Raspberry Pi)"]
     F --> G["Caixa de som"]
 ```
 
-1. Cada cartão tem um ID fixo, gravado de fábrica. Você não escreve nada nele.
-2. O leitor USB funciona como um teclado: ao aproximar o cartão, ele "digita" o ID e aperta Enter.
-3. O programa procura esse ID no `cartoes.json` e descobre qual álbum ou playlist tocar.
-4. Ele pede ao Spotify, pela Web API, para tocar aquilo no dispositivo do Raspberry Pi, que aparece
-   como um alto-falante Spotify Connect graças ao [Raspotify](https://github.com/dtcooper/raspotify).
-
-O Spotify faz o streaming, então é preciso internet.
+Cada cartão tem um ID fixo de fábrica, e você não grava nada nele. O programa lê o ID direto do
+dispositivo do leitor (`/dev/input`), procura no `cartoes.json` e pede ao Spotify, pela Web API, para
+tocar no Raspberry Pi, que aparece como um alto-falante Spotify Connect graças ao Spotify Soloist,
+o cliente oficial do Spotify sem tela.
 
 ## O que você precisa
 
-**Software**
-
-- Node.js 18 ou mais novo (usa o `fetch` nativo)
-- Conta Spotify **Premium**
-- Um app criado no [Spotify Developer Dashboard](https://developer.spotify.com/dashboard), com:
-  - só a opção **Web API** marcada
-  - a Redirect URI `http://127.0.0.1:8888/callback` (use `127.0.0.1`, não `localhost`)
-
-**Hardware** (para a versão física)
-
-- Raspberry Pi 4 (qualquer modelo com USB e Wi-Fi serve), fonte USB-C 5V/3A e cartão microSD
-- Leitor RFID USB de 13,56 MHz que funcione como teclado (HID, "plug and play")
-- Cartões RFID MIFARE de 13,56 MHz
-- Caixa de som (entrada P2 ou USB)
+- Conta Spotify **Premium**, um app no [Spotify Developer Dashboard](https://developer.spotify.com/dashboard)
+  (só **Web API**, Redirect URI `http://127.0.0.1:8888/callback`) e uma chave de API do Soloist
+- Node.js 18 ou mais novo
+- Raspberry Pi 4, fonte USB-C, microSD e uma caixa de som
+- Leitor RFID USB de 13,56 MHz que funcione como teclado, e cartões MIFARE 13,56 MHz
 
 ## Começando
 
@@ -55,116 +42,98 @@ O Spotify faz o streaming, então é preciso internet.
 git clone https://github.com/Trujass/pocket-records.git
 cd pocket-records
 npm install
-cp config.example.json config.json
+cp config.example.json config.json   # coloque seu Client ID
+npm run auth                          # login no Spotify, uma vez só
 ```
 
-Abra o `config.json` e troque `COLE_SEU_CLIENT_ID_AQUI` pelo Client ID do seu app no Spotify.
+Para testar a reprodução, com o Spotify aberto em algum aparelho:
+`npm run play -- spotify:album:4LH4d3cOWNNsVw41Gqt2kv`
 
-### 1. Login (uma vez só)
+## Cartões
 
-```bash
-npm run auth
-```
+Cadastre cada cartão com `npm run cadastrar`: encoste o cartão no leitor e cole o link do álbum ou da
+playlist. Álbuns tocam em ordem, e playlists tocam embaralhadas, a partir de uma faixa sorteada.
 
-O terminal mostra um link. Abra no navegador, autorize o app e pronto: os tokens ficam salvos em
-`tokens.json`. Dali em diante o programa renova o acesso sozinho, então você não precisa logar de novo
-(a não ser que revogue o acesso na sua conta do Spotify).
+Alguns cartões podem ser de controle: em vez de um álbum, eles acionam uma ação.
 
-### 2. Testar a reprodução
+| Valor no `cartoes.json` | O que faz                             |
+| ----------------------- | ------------------------------------- |
+| `acao:pausar`           | Pausa, e retoma se já estiver pausado |
+| `acao:pular`            | Próxima faixa                         |
+| `acao:voltar`           | Faixa anterior                        |
 
-Abra o Spotify em algum aparelho e dê play em qualquer coisa uma vez, para ele aparecer como
-dispositivo ativo. Depois:
-
-```bash
-npm run play -- spotify:album:4LH4d3cOWNNsVw41Gqt2kv
-```
-
-Para pegar o link de um álbum: no Spotify, vá em `...` → Compartilhar → Copiar link, e troque
-`https://open.spotify.com/album/` por `spotify:album:`. Para playlists, use `spotify:playlist:`.
-
-Por padrão, álbuns tocam em ordem e playlists tocam embaralhadas. Dá para forçar:
-
-```bash
-npm run play -- spotify:album:ID --shuffle
-npm run play -- spotify:playlist:ID --no-shuffle
-```
-
-### 3. Mapear os cartões e rodar
-
-```bash
-cp cartoes.example.json cartoes.json
-npm start
-```
-
-O `cartoes.json` liga o ID de cada cartão a um álbum ou playlist:
+O `cartoes.json` pode ser editado à mão e é relido a cada cartão, sem reiniciar nada:
 
 ```json
 {
   "1111111111": "spotify:album:4LH4d3cOWNNsVw41Gqt2kv",
-  "2222222222": "spotify:playlist:37i9dQZF1DXcBWIGoYBM5M"
+  "2222222222": "acao:pausar"
 }
 ```
 
-Com o leitor plugado, aproxime um cartão, veja o número que ele digita (um editor de texto serve para
-isso) e use esse número como chave. Sem leitor, dá para simular: o programa lê o que você digitar no
-teclado, então escreva um ID e aperte Enter.
+Sem leitor, dá para simular digitando o ID do cartão: `npm start -- --stdin`.
 
-> Leitores baratos costumam mostrar o ID em decimal (algo como `0009435728`) em vez de hexadecimal.
-> Use exatamente o que o seu leitor digitar.
+## No Raspberry Pi
 
-## Estrutura
+1. Instale o Raspberry Pi OS (64 bits), o Node.js e o Git. O usuário precisa estar no grupo `input`
+   (`sudo usermod -aG input $USER`).
+2. Baixe o Soloist para arm64, extraia e copie o binário para `/usr/local/bin/soloist`.
+3. Clone o projeto, rode `npm install` e copie do seu PC `config.json` e `tokens.json`.
+4. Guarde a chave do Soloist num arquivo privado:
 
-```
-pocket-records/
-├── src/
-│   ├── auth.ts           # login OAuth com PKCE (rode uma vez)
-│   ├── pkce.ts           # code_verifier e code_challenge
-│   ├── tokenStore.ts     # guarda os tokens e renova sozinho
-│   ├── spotifyClient.ts  # chamadas à Web API: dispositivos, shuffle, play
-│   ├── play.ts           # teste manual: toca um álbum ou playlist
-│   └── index.ts          # programa principal: ouve IDs e toca o álbum
-├── config.example.json   # modelo do config.json
-├── cartoes.example.json  # modelo do mapa cartão → álbum
-└── package.json
-```
+   ```bash
+   read -rsp "Chave do Soloist: " K; echo
+   printf 'SOLOIST_API_KEY=%s\n' "$K" > ~/.soloist.env; unset K
+   chmod 600 ~/.soloist.env
+   ```
 
+5. Ative os serviços, que iniciam sozinhos quando o Pi liga:
 
-## Arquivos que ficam só na sua máquina
+   ```bash
+   mkdir -p ~/.config/systemd/user
+   cp deploy/*.service ~/.config/systemd/user/
+   sudo loginctl enable-linger $USER
+   systemctl --user daemon-reload
+   systemctl --user enable --now soloist pocket-records
+   ```
 
-Estes arquivos estão no `.gitignore` e **não devem ser enviados ao Git**:
+6. Se o log do Soloist mostrar `waiting for login`, abra o Spotify em outro aparelho e escolha
+   "Pocket Records" uma vez.
 
-| Arquivo        | Por quê                                |
-| -------------- | -------------------------------------- |
-| `config.json`  | tem o seu Client ID                    |
-| `tokens.json`  | dá acesso à sua conta do Spotify       |
-| `cartoes.json` | é o seu mapa pessoal de cartão → álbum |
+Para ver o que está acontecendo:
+`systemctl --user status pocket-records -n 40 --no-pager -l`. Depois de atualizar o código, reinicie com
+`systemctl --user restart pocket-records`. A saída de áudio se escolhe com `wpctl status` e
+`wpctl set-default ID`.
 
-Se um token vazar, revogue o acesso em [spotify.com/account/apps](https://www.spotify.com/account/apps/)
-e rode `npm run auth` de novo.
+## Arquivos só da sua máquina
+
+Estão no `.gitignore` e **não devem ir para o Git**: `config.json` (seu Client ID), `tokens.json`
+(acesso à sua conta) e `cartoes.json` (seus cartões). A chave do Soloist fica fora do projeto, em
+`~/.soloist.env`. Se algo vazar, revogue o acesso em
+[spotify.com/account/apps](https://www.spotify.com/account/apps/) e rode `npm run auth` de novo.
 
 ## Roadmap
 
-- [x] Login com OAuth PKCE
-- [x] Renovação automática do token
-- [x] Tocar álbum e playlist, com shuffle automático para playlists
-- [x] Mapa de cartões em JSON e simulação pelo teclado
-- [ ] Ler o leitor direto do dispositivo (`/dev/input`), sem depender de tela
-- [ ] Iniciar sozinho com o Pi (serviço do systemd)
-- [ ] Tratamento melhor de erros, como falta de internet e nenhum dispositivo ativo
-- [ ] Modo de cadastro: aproximar o cartão e colar o link do álbum
-- [ ] Caixa impressa em 3D
-- [ ] Botão físico para desligar
-- [ ] Pausar ao retirar o cartão (exige um leitor diferente, como RC522 ou PN532)
+- [x] Login com PKCE, tokens renovados sozinhos
+- [x] Álbuns em ordem e playlists embaralhadas
+- [x] Leitura direta do leitor, sem tela
+- [x] Início automático com o Pi
+- [x] Cadastro de cartões e cartões de controle
+- [ ] Caixa impressa em 3D e botão para desligar
+- [ ] Pausar ao retirar o cartão (exige outro leitor, como RC522 ou PN532)
 
 ## Limitações
 
-- Só funciona com Spotify, e precisa de Premium e de internet.
-- O dispositivo de destino precisa já estar conhecido pelo Spotify (por exemplo, o Raspotify conectado
-  uma vez pelo app).
-- O leitor USB usado só avisa quando um cartão é aproximado, não quando é retirado.
+- Só Spotify, com Premium e internet.
+- O Soloist expira 90 dias depois da versão baixada: é preciso baixar a nova e substituir o binário.
+- O leitor só avisa quando o cartão chega, não quando sai.
 
-## Créditos e avisos
+## Créditos
 
-- Inspirado no guia [RFID Player](https://somaisumdisco.affwork.dev/guias/rfid-player) do Só Mais Um
-  Disco. O código deste repositório foi escrito do zero.
-- Usa o [Raspotify](https://github.com/dtcooper/raspotify), um projeto de terceiros.
+Inspirado no guia [RFID Player](https://somaisumdisco.affwork.dev/guias/rfid-player). O código deste
+repositório foi escrito do zero. Projeto independente, sem relação com o Spotify; "Spotify" é marca
+registrada dos seus donos.
+
+## Licença
+
+MIT. Veja o arquivo `LICENSE`.
