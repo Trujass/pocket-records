@@ -25,13 +25,7 @@ async function main() {
   }
 
   console.log(`Player pronto. Vai tocar em: ${device.name}`);
-  console.log(
-    "Ainda sem o leitor USB, então simule: digite um ID de cartoes.json e aperte Enter.\n",
-  );
 
-  // O leitor USB, quando chegar, "digita" o ID aqui dentro exatamente
-  // do mesmo jeito que você digitando à mão — por isso esse loop já
-  // funciona sem mudar nada quando o hardware chegar.
   const rl = createInterface({ input: process.stdin });
 
   rl.on("line", async (linha) => {
