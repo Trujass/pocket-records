@@ -28,14 +28,24 @@ const INTERVALO_DO_MESMO_CARTAO_MS = 3000;
 
 const rl = createInterface({ input: process.stdin, output: process.stdout });
 
-// Com o terminal em modo interativo, o Ctrl+C chega aqui e não como sinal.
-rl.on("SIGINT", () => {
+/**
+ * Encerra o programa. Não dá para usar process.exit() aqui: o leitor fica
+ * numa leitura bloqueante do arquivo em /dev/input, e o Node espera essa
+ * leitura terminar antes de fechar, ou seja, trava para sempre. Mandar o
+ * sinal de interrupção para si mesmo encerra na hora, como um Ctrl+C normal.
+ */
+function sair(): void {
+  rl.removeAllListeners("close");
+  rl.close(); // devolve o terminal ao modo normal
   console.log("\nSaindo.");
-  process.exit(0);
-});
+  process.kill(process.pid, "SIGINT");
+}
+
+// Com o terminal em modo interativo, o Ctrl+C chega aqui e não como sinal.
+rl.on("SIGINT", sair);
 
 // Ctrl+D (ou fim da entrada) também encerra, em vez de ficar parado.
-rl.on("close", () => process.exit(0));
+rl.on("close", sair);
 
 // ---- Leitura do cartão -----------------------------------------------------
 
@@ -167,5 +177,5 @@ async function main(): Promise<void> {
 
 main().catch((erro) => {
   console.error("Erro:", erro instanceof Error ? erro.message : erro);
-  process.exit(1);
+  sair();
 });
