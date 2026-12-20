@@ -68,6 +68,21 @@ export async function play(
   }
 }
 
+/** Pula para a próxima faixa do dispositivo. */
+export async function skipToNext(
+  accessToken: string,
+  deviceId: string,
+): Promise<void> {
+  const res = await fetch(`${PLAYER_URL}/next?device_id=${deviceId}`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${accessToken}` },
+  });
+
+  if (!res.ok && res.status !== 204) {
+    throw new Error(`Falha ao pular faixa: ${res.status} ${await res.text()}`);
+  }
+}
+
 /**
  * Pergunta ao Spotify se o shuffle está ligado agora.
  * Devolve null se não houver reprodução ativa ou se a consulta falhar.
@@ -85,6 +100,26 @@ export async function getShuffleState(
 }
 
 /**
+ * Descobre quantas faixas a playlist tem. Devolve null se o Spotify não
+ * deixar ler (por exemplo, playlists que não são suas).
+ */
+export async function getPlaylistTotal(
+  accessToken: string,
+  contextUri: string,
+): Promise<number | null> {
+  const id = contextUri.split(":").pop();
+  const res = await fetch(
+    `https://api.spotify.com/v1/playlists/${id}?fields=tracks(total),items(total)`,
+    { headers: { Authorization: `Bearer ${accessToken}` } },
+  );
+  if (!res.ok) return null;
+
+  const data = await res.json();
+  const total = data?.tracks?.total ?? data?.items?.total;
+  return typeof total === "number" && total > 0 ? total : null;
+}
+
+/**
  * Álbum toca em ordem (faixa 1, 2, 3...). Playlist, por padrão,
  * a gente prefere embaralhada.
  */
@@ -98,14 +133,12 @@ export function getContextType(
 /**
  * Toca um álbum/playlist garantindo o shuffle desejado.
  *
- * - O shuffle é definido antes e confirmado depois do play, porque o
- *   Spotify pode descartar ou atrasar essa configuração ao iniciar um
- *   contexto novo.
- * - Sem shuffle (álbuns), força a faixa 1 com offset 0. Assim o álbum
- *   nunca começa no meio, mesmo que o shuffle ainda esteja ligado
- *   quando o play chega.
- * - No fim, consulta o Spotify e imprime o que ele realmente informa,
- *   para dar para ver quando o pedido não é respeitado.
+ * - Sem shuffle (álbuns): começa sempre na faixa 1 (offset 0).
+ * - Com shuffle em playlist: o Spotify costuma começar sempre pela mesma
+ *   faixa e só embaralhar o resto, então a gente sorteia a faixa inicial.
+ *   Se não der para ler o tamanho da playlist, toca e pula uma vez.
+ * - O shuffle é pedido antes e confirmado depois do play, e no fim o
+ *   Spotify é consultado para mostrar o que ele realmente informa.
  */
 export async function playWithShuffle(
   accessToken: string,
@@ -113,11 +146,35 @@ export async function playWithShuffle(
   contextUri: string,
   shuffle: boolean,
 ): Promise<void> {
+  let offset: number | undefined;
+  let precisaPular = false;
+
+  if (!shuffle) {
+    offset = 0;
+  } else if (getContextType(contextUri) === "playlist") {
+    const total = await getPlaylistTotal(accessToken, contextUri);
+    if (total) {
+      offset = Math.floor(Math.random() * total);
+      console.log(
+        `Playlist com ${total} faixas: começando na posição ${offset + 1}`,
+      );
+    } else {
+      precisaPular = true;
+    }
+  } else {
+    precisaPular = true;
+  }
+
   await setShuffle(accessToken, deviceId, shuffle);
-  await play(accessToken, deviceId, contextUri, shuffle ? undefined : 0);
+  await play(accessToken, deviceId, contextUri, offset);
 
   await sleep(800);
   await setShuffle(accessToken, deviceId, shuffle);
+
+  if (precisaPular) {
+    console.log("Não deu para sortear a faixa inicial: pulando uma vez.");
+    await skipToNext(accessToken, deviceId);
+  }
 
   await sleep(400);
   const state = await getShuffleState(accessToken);
