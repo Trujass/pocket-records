@@ -83,6 +83,110 @@ export async function skipToNext(
   }
 }
 
+/** Volta para a faixa anterior (ou para o começo da atual, se ela já passou de uns segundos). */
+export async function skipToPrevious(
+  accessToken: string,
+  deviceId: string,
+): Promise<void> {
+  const res = await fetch(`${PLAYER_URL}/previous?device_id=${deviceId}`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${accessToken}` },
+  });
+
+  if (!res.ok && res.status !== 204) {
+    throw new Error(`Falha ao voltar faixa: ${res.status} ${await res.text()}`);
+  }
+}
+
+/** Pausa a reprodução no dispositivo. */
+export async function pause(
+  accessToken: string,
+  deviceId: string,
+): Promise<void> {
+  const res = await fetch(`${PLAYER_URL}/pause?device_id=${deviceId}`, {
+    method: "PUT",
+    headers: { Authorization: `Bearer ${accessToken}` },
+  });
+
+  if (!res.ok && res.status !== 204) {
+    throw new Error(`Falha ao pausar: ${res.status} ${await res.text()}`);
+  }
+}
+
+/**
+ * Retoma de onde parou. É o mesmo endpoint de tocar, mas sem dizer o que
+ * tocar: sem corpo na requisição, o Spotify só continua a faixa atual.
+ */
+export async function resume(
+  accessToken: string,
+  deviceId: string,
+): Promise<void> {
+  const res = await fetch(`${PLAYER_URL}/play?device_id=${deviceId}`, {
+    method: "PUT",
+    headers: { Authorization: `Bearer ${accessToken}` },
+  });
+
+  if (!res.ok && res.status !== 204) {
+    throw new Error(`Falha ao retomar: ${res.status} ${await res.text()}`);
+  }
+}
+
+export interface EstadoDoPlayer {
+  tocando: boolean;
+  /** Em qual aparelho está a reprodução (null se o Spotify não disser). */
+  aparelhoId: string | null;
+}
+
+/**
+ * Pergunta ao Spotify o que está acontecendo agora.
+ * Devolve null se não houver nenhum player ativo ou se a consulta falhar.
+ */
+export async function getPlayerState(
+  accessToken: string,
+): Promise<EstadoDoPlayer | null> {
+  const res = await fetch(PLAYER_URL, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+  });
+  if (!res.ok || res.status === 204) return null;
+
+  const data = await res.json();
+  return {
+    tocando: data.is_playing === true,
+    aparelhoId: data.device?.id ?? null,
+  };
+}
+
+/**
+ * Busca um nome legível para um álbum, playlist ou artista, para mostrar
+ * na hora de cadastrar. Devolve null se o Spotify não deixar ler.
+ */
+export async function getContextName(
+  accessToken: string,
+  contextUri: string,
+): Promise<string | null> {
+  const match = contextUri.match(
+    /^spotify:(album|playlist|artist):([A-Za-z0-9]+)$/,
+  );
+  if (!match) return null;
+  const [, tipo, id] = match;
+
+  // Em playlists pedimos só o nome, para não baixar a playlist inteira.
+  const filtro = tipo === "playlist" ? "?fields=name" : "";
+  const res = await fetch(
+    `https://api.spotify.com/v1/${tipo}s/${id}${filtro}`,
+    {
+      headers: { Authorization: `Bearer ${accessToken}` },
+    },
+  );
+  if (!res.ok) return null;
+
+  const data = await res.json();
+  if (typeof data?.name !== "string") return null;
+
+  const artista = tipo === "album" ? data.artists?.[0]?.name : null;
+  return artista ? `${artista} - ${data.name}` : data.name;
+}
+
 /**
  * Pergunta ao Spotify se o shuffle está ligado agora.
  * Devolve null se não houver reprodução ativa ou se a consulta falhar.
